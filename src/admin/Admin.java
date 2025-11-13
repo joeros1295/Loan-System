@@ -8,7 +8,7 @@ import java.util.Scanner;
 
 /**
  * Handles all functionalities for the Admin role,
- * primarily focused on managing services and user contracts.
+ * primarily focused on managing services, contracts, and payments.
  */
 public class Admin {
 
@@ -27,7 +27,7 @@ public class Admin {
         this.dbConfig = new config();
     }
     
-    // Helper to clear the screen (copied from Main.java)
+    // Helper to clear the screen
     private void clearScreen() {
         StringBuilder separator = new StringBuilder();
         for (int i = 0; i < 50; i++) {
@@ -54,6 +54,26 @@ public class Admin {
             }
         }
     }
+    
+    /**
+     * Helper method to safely convert objects returned by SQLite (Integer or Long) to int.
+     */
+    private int getIntFromObject(Object obj) {
+        if (obj == null) {
+            return 0;
+        }
+        if (obj instanceof Integer) {
+            return (Integer) obj;
+        }
+        if (obj instanceof Long) {
+            return ((Long) obj).intValue();
+        }
+        // Handle potential double/float if calculation involves division
+        if (obj instanceof Double) {
+            return ((Double) obj).intValue();
+        }
+        return 0; 
+    }
 
     /**
      * Displays the main Admin Menu and delegates to the appropriate management method.
@@ -65,7 +85,8 @@ public class Admin {
             System.out.println("--- Admin Main Menu (ID: " + currentUserId + ") ---");
             System.out.println("1. Manage Loan Services");
             System.out.println("2. Manage User Contracts");
-            System.out.println("3. Log Out");
+            System.out.println("3. Manage User Payments");
+            System.out.println("4. Log Out");
 
             System.out.print("Your choice: ");
             try {
@@ -80,10 +101,13 @@ public class Admin {
                         manageContractsMenu();
                         break;
                     case 3:
+                        managePaymentsMenu();
+                        break;
+                    case 4:
                         System.out.println("Logging out from Admin Panel...");
                         return; // Exit the method and return to Main's authentication loop
                     default:
-                        System.out.println("Invalid choice. Please select 1, 2, or 3.");
+                        System.out.println("Invalid choice. Please select 1, 2, 3, or 4.");
                 }
             } catch (InputMismatchException e) {
                 System.out.println("Invalid input. Please enter a number.");
@@ -93,7 +117,7 @@ public class Admin {
     }
 
     // =========================================================================
-    // --- 1. SERVICE MANAGEMENT ---
+    // --- 1. SERVICE MANAGEMENT --- (Omitted for brevity, assumed functional)
     // =========================================================================
 
     private void manageServicesMenu() {
@@ -122,7 +146,6 @@ public class Admin {
     private void viewServices() {
         clearScreen();
         System.out.println("--- All Loan Services ---");
-        // CHANGED: Selected s_description instead of loan_amount
         String sql = "SELECT s_id, s_name, s_description FROM service_tbl";
         List<Map<String, Object>> services = dbConfig.fetchRecords(sql);
         
@@ -131,7 +154,6 @@ public class Admin {
             return;
         }
 
-        // CHANGED: Column headers reflect s_description
         System.out.printf("%-5s | %-30s | %-50s\n", "ID", "Service Name", "Description");
         System.out.println("--------------------------------------------------------------------------------------------------");
         
@@ -152,11 +174,9 @@ public class Admin {
         System.out.print("Enter Service Name (e.g., Personal Loan): ");
         String name = scanner.nextLine();
         
-        // CHANGED: Prompt for description
         System.out.print("Enter Service Description: ");
         String description = scanner.nextLine();
         
-        // CHANGED: Updated SQL to use s_description
         String sql = "INSERT INTO service_tbl (s_name, s_description) VALUES (?, ?)";
         int newId = dbConfig.addRecordAndReturnKey(sql, name, description);
         
@@ -188,12 +208,9 @@ public class Admin {
         System.out.print("Enter new Service Name (Leave blank to keep current): ");
         String newName = scanner.nextLine();
         
-        // CHANGED: Prompt for new description
         System.out.print("Enter new Service Description (Leave blank to keep current): ");
         String newDescription = scanner.nextLine();
         
-        // Fetch current data to construct the update query only with changes
-        // CHANGED: Fetching s_description
         String fetchSql = "SELECT s_name, s_description FROM service_tbl WHERE s_id = ?";
         List<Map<String, Object>> records = dbConfig.fetchRecords(fetchSql, idToUpdate);
         
@@ -207,13 +224,10 @@ public class Admin {
         Map<String, Object> currentService = records.get(0);
         
         String finalName = newName.isEmpty() ? (String) currentService.get("s_name") : newName;
-        // CHANGED: Logic for description
         String finalDescription = newDescription.isEmpty() ? (String) currentService.get("s_description") : newDescription;
 
 
-        // CHANGED: Updated SQL to use s_description
         String sql = "UPDATE service_tbl SET s_name = ?, s_description = ? WHERE s_id = ?";
-        // FIX: The updateRecord method likely returns int (rows affected), so we check if > 0
         boolean success = dbConfig.updateRecord(sql, finalName, finalDescription, idToUpdate) > 0;
         
         if (success) {
@@ -241,13 +255,11 @@ public class Admin {
             return;
         }
 
-        // Confirmation (using text prompt instead of alert/confirm)
         System.out.print("Are you sure you want to delete Service ID " + idToDelete + "? (yes/no): ");
         String confirmation = scanner.nextLine().trim().toLowerCase();
         
         if (confirmation.equals("yes")) {
             String sql = "DELETE FROM service_tbl WHERE s_id = ?";
-            // FIX: The deleteRecord method likely returns int (rows affected), so we check if > 0
             boolean success = dbConfig.deleteRecord(sql, idToDelete) > 0;
             
             if (success) {
@@ -264,7 +276,7 @@ public class Admin {
 
 
     // =========================================================================
-    // --- 2. CONTRACT MANAGEMENT ---
+    // --- 2. CONTRACT MANAGEMENT --- (Omitted for brevity, assumed functional)
     // =========================================================================
     
     private void manageContractsMenu() {
@@ -272,10 +284,9 @@ public class Admin {
         do {
             clearScreen();
             System.out.println("--- Contract Management Menu ---");
-            // Standardized Menu Options
             System.out.println("1. Add Contract");
             System.out.println("2. View Contracts");
-            System.out.println("3. Update Contract"); // RENAMED menu option
+            System.out.println("3. Update Contract");
             System.out.println("4. Delete Contract");
             System.out.println("5. Exit"); // Back to Main Menu
             
@@ -284,7 +295,7 @@ public class Admin {
             switch (choice) {
                 case 1: addContract(); break;
                 case 2: viewContracts(); break;
-                case 3: updateContract(); break; // RENAMED method call
+                case 3: updateContract(); break;
                 case 4: deleteContract(); break;
                 case 5: return; // Back to Admin Main Menu
             }
@@ -322,12 +333,11 @@ public class Admin {
             }
         }
 
-        // NEW: Collect Loan Amount
+        // Collect Loan Amount
         double amount = -1.0;
         while (amount < 0) {
             System.out.print("Enter Loan Amount for Contract (e.g., 5000): ");
             try {
-                // Since the database column is INTEGER, we read a double and cast it later to handle inputs like 5000.00
                 amount = scanner.nextDouble();
                 scanner.nextLine(); // Consume newline
                 if (amount < 0) {
@@ -340,11 +350,10 @@ public class Admin {
             }
         }
         
-        // Cast to int for storage as the database column is INTEGER
         int finalAmount = (int) amount;
 
 
-        // Collect dates (using simple string input for date handling)
+        // Collect dates
         System.out.print("Enter Contract Start Date (YYYY-MM-DD): ");
         String startDate = scanner.nextLine();
         System.out.print("Enter Contract End Date (YYYY-MM-DD): ");
@@ -353,9 +362,7 @@ public class Admin {
         // Default status for new contract
         String status = "Active";
         
-        // UPDATED SQL: Added loan_amount (using correct column name)
         String sql = "INSERT INTO contract_tbl (u_id, s_id, loan_amount, contract_start_date, contract_end_date, contract_status) VALUES (?, ?, ?, ?, ?, ?)";
-        // UPDATED dbConfig call: Added finalAmount (as int)
         int newId = dbConfig.addRecordAndReturnKey(sql, uId, sId, finalAmount, startDate, endDate, status);
         
         if (newId != -1) {
@@ -372,8 +379,6 @@ public class Admin {
         clearScreen();
         System.out.println("--- All User Contracts ---");
         
-        // SQL JOIN to fetch user name and service name along with contract details
-        // UPDATED SQL: Added c.loan_amount (using correct column name)
         String sql = "SELECT " +
                      "c.c_id, u.u_name, s.s_name, c.loan_amount, c.contract_start_date, c.contract_end_date, c.contract_status " +
                      "FROM contract_tbl c " +
@@ -387,34 +392,17 @@ public class Admin {
             return;
         }
 
-        // FIX: Adjusted printf header to include Amount column
         System.out.printf("%-5s | %-20s | %-20s | %-10s | %-12s | %-12s | %-15s\n", 
-                          "ID", "Debtor Name", "Service Name", "Amount", "Start Date", "End Date", "Status");
-        // FIX: Adjusted separator length
+                             "ID", "Debtor Name", "Service Name", "Amount", "Start Date", "End Date", "Status");
         System.out.println("----------------------------------------------------------------------------------------------------------------");
         
         for (Map<String, Object> contract : contracts) {
-            int amount = 0; // Default to 0 if null
-            // FIX: Safely retrieve amount, handling possible NULL values from the database
-            Object amountObj = contract.get("loan_amount");
-            if (amountObj != null) {
-                // Since the database column is INTEGER, we cast to Integer first, then extract the int value.
-                if (amountObj instanceof Integer) {
-                    amount = (Integer) amountObj;
-                } else if (amountObj instanceof Long) {
-                    // Handle case where SQLite might return a long for INTEGER type
-                    amount = ((Long) amountObj).intValue();
-                }
-                // Note: If the database returned a Double (REAL), this would need further handling, 
-                // but based on your schema (INTEGER), this should cover the common cases.
-            }
             
-            // FIX: Adjusted printf body: Added amount using %-10d (for integer format)
             System.out.printf("%-5d | %-20s | %-20s | %-10d | %-12s | %-12s | %-15s\n", 
                 (int) contract.get("c_id"),
                 (String) contract.get("u_name"),
                 (String) contract.get("s_name"),
-                amount,
+                getIntFromObject(contract.get("loan_amount")),
                 (String) contract.get("contract_start_date"),
                 (String) contract.get("contract_end_date"),
                 (String) contract.get("contract_status")
@@ -424,7 +412,6 @@ public class Admin {
         scanner.nextLine();
     }
     
-    // RENAMED method from updateContractStatus
     private void updateContract() {
         clearScreen();
         System.out.println("--- Update Contract Details ---");
@@ -441,8 +428,6 @@ public class Admin {
             return;
         }
         
-        // Fetch current contract details
-        // UPDATED SQL: Using correct column name loan_amount
         String fetchSql = "SELECT loan_amount, contract_status FROM contract_tbl WHERE c_id = ?";
         List<Map<String, Object>> records = dbConfig.fetchRecords(fetchSql, idToUpdate);
         
@@ -455,23 +440,12 @@ public class Admin {
         
         Map<String, Object> currentContract = records.get(0);
 
-        // NEW: Update Amount
-        int currentAmount = 0;
-        Object amountObj = currentContract.get("loan_amount");
-        if (amountObj != null) {
-             if (amountObj instanceof Integer) {
-                 currentAmount = (Integer) amountObj;
-             } else if (amountObj instanceof Long) {
-                 currentAmount = ((Long) amountObj).intValue();
-             }
-        }
-        
+        // Update Amount
+        int currentAmount = getIntFromObject(currentContract.get("loan_amount"));
         int newAmount = currentAmount;
         
         System.out.print("Enter new Loan Amount (Current: " + currentAmount + ". Enter 0 to skip, or the full new amount): ");
         try {
-            // Read as double first to allow for decimal input, then cast to int for DB storage.
-            // If user enters 0, we don't change the amount (currentAmount is preserved in newAmount).
             double inputAmount = scanner.nextDouble(); 
             scanner.nextLine(); // Consume newline
             if (inputAmount != 0) {
@@ -489,15 +463,13 @@ public class Admin {
         String newStatusInput = scanner.nextLine().trim();
         String finalStatus = newStatusInput.isEmpty() ? currentStatus : newStatusInput;
 
-        // UPDATED SQL: Set both status and loan_amount (using correct column name)
         String sql = "UPDATE contract_tbl SET contract_status = ?, loan_amount = ? WHERE c_id = ?";
-        // FIX: Passing newAmount (int)
         boolean success = dbConfig.updateRecord(sql, finalStatus, newAmount, idToUpdate) > 0;
         
         if (success) {
             System.out.println("\n✅ Contract ID " + idToUpdate + " details updated successfully!");
-            System.out.println("   New Amount: " + newAmount);
-            System.out.println("   New Status: " + finalStatus);
+            System.out.println("    New Amount: " + newAmount);
+            System.out.println("    New Status: " + finalStatus);
         } else {
             System.out.println("\n❌ Failed to update contract details. Check if ID exists or database logs.");
         }
@@ -527,13 +499,289 @@ public class Admin {
         
         if (confirmation.equals("yes")) {
             String sql = "DELETE FROM contract_tbl WHERE c_id = ?";
-            // FIX: The deleteRecord method likely returns int (rows affected), so we check if > 0
             boolean success = dbConfig.deleteRecord(sql, idToDelete) > 0;
             
             if (success) {
                 System.out.println("\n✅ Contract ID " + idToDelete + " deleted successfully!");
             } else {
                 System.out.println("\n❌ Failed to delete contract.");
+            }
+        } else {
+            System.out.println("\nDeletion cancelled.");
+        }
+        System.out.print("\nPress ENTER to continue...");
+        scanner.nextLine();
+    }
+
+    // =========================================================================
+    // --- 3. PAYMENT MANAGEMENT --- (UPDATED)
+    // =========================================================================
+    
+    private void managePaymentsMenu() {
+        int choice;
+        do {
+            clearScreen();
+            System.out.println("--- Payment Management Menu ---");
+            System.out.println("1. Add Payment");
+            System.out.println("2. View Payments");
+            System.out.println("3. Update Payment");
+            System.out.println("4. Delete Payment");
+            System.out.println("5. Exit"); // Back to Main Menu
+            
+            choice = promptMenuChoice("Your choice (1-5): ");
+
+            switch (choice) {
+                case 1: addPayment(); break;
+                case 2: viewPayments(); break;
+                case 3: updatePayment(); break;
+                case 4: deletePayment(); break;
+                case 5: return; // Back to Admin Main Menu
+            }
+        } while (true);
+    }
+
+    /**
+     * Helper method to calculate and display the unpaid balance for all loans.
+     * Uses SAFE casting (getIntFromObject) to prevent ClassCastException.
+     */
+    private void viewUnpaidLoans() {
+        System.out.println("\n--- 💸 Unpaid Loans & Balances ---");
+        
+        // SQL to calculate Total Paid and Remaining Balance
+        String sql = "SELECT " +
+                     "c.c_id, u.u_name, c.loan_amount, " +
+                     "SUM(IFNULL(p.p_amount, 0)) AS total_paid, " +
+                     "(c.loan_amount - SUM(IFNULL(p.p_amount, 0))) AS remaining_balance " +
+                     "FROM contract_tbl c " +
+                     "JOIN user_tbl u ON c.u_id = u.u_id " +
+                     "LEFT JOIN payment_tbl p ON c.c_id = p.c_id " +
+                     "GROUP BY c.c_id " +
+                     "HAVING remaining_balance > 0"; // Only show contracts where balance is > 0
+        
+        List<Map<String, Object>> unpaidContracts = dbConfig.fetchRecords(sql);
+        
+        if (unpaidContracts.isEmpty()) {
+            System.out.println("✅ All active contracts appear to be fully paid or none exist.");
+            return;
+        }
+
+        System.out.printf("%-5s | %-20s | %-10s | %-10s | %-15s\n", 
+                             "ID", "Debtor Name", "Original", "Paid", "**Balance**");
+        System.out.println("------------------------------------------------------------------");
+        
+        for (Map<String, Object> contract : unpaidContracts) {
+            
+            int cId = (int) contract.get("c_id");
+            String uName = (String) contract.get("u_name");
+            
+            // Use safe helper to handle Integer or Long returned by SQLite SUM/Calculation
+            int loanAmount = getIntFromObject(contract.get("loan_amount"));
+            int totalPaid = getIntFromObject(contract.get("total_paid"));
+            int remainingBalance = getIntFromObject(contract.get("remaining_balance"));
+
+            System.out.printf("%-5d | %-20s | %-10d | %-10d | %-15d\n", 
+                cId,
+                uName,
+                loanAmount,
+                totalPaid,
+                remainingBalance
+            );
+        }
+        System.out.println("------------------------------------------------------------------");
+    }
+
+    /**
+     * Handles adding a new payment record to payment_tbl.
+     * Displays unpaid loans first.
+     */
+    private void addPayment() {
+        clearScreen();
+        System.out.println("--- Add New Payment ---");
+        
+        // 1. Show unpaid loans
+        viewUnpaidLoans();
+        
+        // 2. Get Contract ID
+        int cId = -1;
+        while (cId == -1) {
+            System.out.print("Enter Contract ID (c_id) for the payment (select from list above): ");
+            try {
+                cId = scanner.nextInt();
+                scanner.nextLine(); 
+            } catch (InputMismatchException e) {
+                System.out.println("Invalid input. Please enter a number for Contract ID.");
+                scanner.nextLine();
+                cId = -1;
+            }
+        }
+
+        // 3. Get Payment Date
+        System.out.print("Enter Payment Date (YYYY-MM-DD): ");
+        String pDate = scanner.nextLine();
+        
+        // 4. Get Payment Amount
+        double amount = -1.0;
+        while (amount < 0) {
+            System.out.print("Enter Payment Amount (p_amount, e.g., 500): ");
+            try {
+                amount = scanner.nextDouble();
+                scanner.nextLine(); // Consume newline
+                if (amount < 0) {
+                    System.out.println("Amount cannot be negative.");
+                }
+            } catch (InputMismatchException e) {
+                System.out.println("Invalid input. Please enter a numerical amount.");
+                scanner.nextLine();
+                amount = -1.0; 
+            }
+        }
+        int finalAmount = (int) amount;
+
+        // 5. Insert into DB
+        String sql = "INSERT INTO payment_tbl (c_id, p_date, p_amount) VALUES (?, ?, ?)";
+        int newId = dbConfig.addRecordAndReturnKey(sql, cId, pDate, finalAmount);
+        
+        if (newId != -1) {
+            System.out.println("\n✅ Payment added successfully! Payment ID: " + newId);
+        } else {
+            System.out.println("\n❌ Failed to add payment. Check database logs or ensure Contract ID exists.");
+        }
+        System.out.print("\nPress ENTER to continue...");
+        scanner.nextLine();
+    }
+    
+    /**
+     * Handles viewing all payment records.
+     */
+    private void viewPayments() {
+        clearScreen();
+        System.out.println("--- All Payment Records ---");
+        
+        String sql = "SELECT p_id, c_id, p_date, p_amount FROM payment_tbl";
+
+        List<Map<String, Object>> payments = dbConfig.fetchRecords(sql);
+        
+        if (payments.isEmpty()) {
+            System.out.println("No payments found in the database.");
+            return;
+        }
+
+        System.out.printf("%-5s | %-12s | %-12s | %-10s\n", 
+                             "ID", "Contract ID", "Date", "Amount");
+        System.out.println("--------------------------------------------------");
+        
+        for (Map<String, Object> payment : payments) {
+            
+            System.out.printf("%-5d | %-12d | %-12s | %-10d\n", 
+                (int) payment.get("p_id"),
+                (int) payment.get("c_id"),
+                (String) payment.get("p_date"),
+                getIntFromObject(payment.get("p_amount"))
+            );
+        }
+        System.out.print("\nPress ENTER to continue...");
+        scanner.nextLine();
+    }
+    
+    /**
+     * Handles updating an existing payment record's date or amount.
+     */
+    private void updatePayment() {
+        clearScreen();
+        System.out.println("--- Update Existing Payment ---");
+        viewPayments(); // Show current payments
+        
+        System.out.print("\nEnter Payment ID (p_id) to update: ");
+        int idToUpdate;
+        try {
+            idToUpdate = scanner.nextInt();
+            scanner.nextLine();
+        } catch (InputMismatchException e) {
+            System.out.println("Invalid input for ID.");
+            scanner.nextLine();
+            return;
+        }
+        
+        String fetchSql = "SELECT p_date, p_amount FROM payment_tbl WHERE p_id = ?";
+        List<Map<String, Object>> records = dbConfig.fetchRecords(fetchSql, idToUpdate);
+        
+        if (records.isEmpty()) {
+            System.out.println("Payment ID " + idToUpdate + " not found.");
+            System.out.print("\nPress ENTER to continue...");
+            scanner.nextLine();
+            return;
+        }
+        
+        Map<String, Object> currentPayment = records.get(0);
+        
+        // 1. Update Date
+        String currentDate = (String) currentPayment.get("p_date");
+        System.out.print("Enter new Payment Date (Current: " + currentDate + ". Leave blank to keep current): ");
+        String newDateInput = scanner.nextLine().trim();
+        String finalDate = newDateInput.isEmpty() ? currentDate : newDateInput;
+
+        // 2. Update Amount
+        int currentAmount = getIntFromObject(currentPayment.get("p_amount"));
+        int newAmount = currentAmount;
+        
+        System.out.print("Enter new Payment Amount (Current: " + currentAmount + ". Enter 0 to skip, or the full new amount): ");
+        try {
+            double inputAmount = scanner.nextDouble(); 
+            scanner.nextLine(); // Consume newline
+            if (inputAmount != 0) {
+                newAmount = (int) inputAmount;
+            }
+        } catch (InputMismatchException e) {
+            System.out.println("Invalid input for amount. Keeping current amount.");
+            scanner.nextLine();
+        }
+
+        // 3. Execute Update
+        String sql = "UPDATE payment_tbl SET p_date = ?, p_amount = ? WHERE p_id = ?";
+        boolean success = dbConfig.updateRecord(sql, finalDate, newAmount, idToUpdate) > 0;
+        
+        if (success) {
+            System.out.println("\n✅ Payment ID " + idToUpdate + " updated successfully!");
+            System.out.println("    New Date: " + finalDate);
+            System.out.println("    New Amount: " + newAmount);
+        } else {
+            System.out.println("\n❌ Failed to update payment. Check if ID exists or database logs.");
+        }
+        System.out.print("\nPress ENTER to continue...");
+        scanner.nextLine();
+    }
+    
+    /**
+     * Handles deleting a payment record.
+     */
+    private void deletePayment() {
+        clearScreen();
+        System.out.println("--- Delete Payment ---");
+        viewPayments(); // Show current payments
+        
+        System.out.print("\nEnter Payment ID (p_id) to delete: ");
+        int idToDelete;
+        try {
+            idToDelete = scanner.nextInt();
+            scanner.nextLine();
+        } catch (InputMismatchException e) {
+            System.out.println("Invalid input for ID.");
+            scanner.nextLine();
+            return;
+        }
+
+        // Confirmation
+        System.out.print("Are you sure you want to delete Payment ID " + idToDelete + "? (yes/no): ");
+        String confirmation = scanner.nextLine().trim().toLowerCase();
+        
+        if (confirmation.equals("yes")) {
+            String sql = "DELETE FROM payment_tbl WHERE p_id = ?";
+            boolean success = dbConfig.deleteRecord(sql, idToDelete) > 0;
+            
+            if (success) {
+                System.out.println("\n✅ Payment ID " + idToDelete + " deleted successfully!");
+            } else {
+                System.out.println("\n❌ Failed to delete payment. Check if ID exists.");
             }
         } else {
             System.out.println("\nDeletion cancelled.");

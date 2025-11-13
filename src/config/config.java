@@ -28,12 +28,98 @@ public class config {
             conn = DriverManager.getConnection(url);
             // System.out.println("Connection Successful");
         } catch (ClassNotFoundException e) {
+            // CRITICAL: Throw a runtime exception if the driver is missing (the root error)
             System.err.println("Driver not found: " + e.getMessage());
+            throw new RuntimeException("SQLite JDBC Driver not found. Please ensure the library is included.", e);
         } catch (SQLException e) {
+            // CRITICAL: Throw a runtime exception if connection fails
             System.err.println("Connection Error: " + e.getMessage());
+            throw new RuntimeException("Failed to connect to the database 'LoanDB.db'.", e);
         }
         return conn;
     }
+    
+    // NEW: Method to test connection and create tables if they don't exist
+    /**
+     * Attempts to connect and ensures all necessary tables exist.
+     * @return true if initialization is successful, false otherwise.
+     */
+    public boolean initializeDatabase() {
+        try (Connection conn = this.connectDB(); Statement stmt = conn.createStatement()) {
+            if (conn != null) {
+                // System.out.println("Database connection test successful.");
+
+                // SQL to create the user table
+                String createUserTable = "CREATE TABLE IF NOT EXISTS user_tbl ("
+                        + "u_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                        + "u_name TEXT NOT NULL, "
+                        + "u_contact TEXT, "
+                        + "u_email TEXT UNIQUE NOT NULL, "
+                        + "u_password TEXT NOT NULL, "
+                        + "u_type TEXT NOT NULL, " // e.g., 'Debtor', 'Admin', 'Super Admin'
+                        + "u_status TEXT NOT NULL DEFAULT 'Pending'" // e.g., 'Pending', 'Approved'
+                        + ");";
+                stmt.execute(createUserTable);
+                
+                // SQL to create the service table (for loan types)
+                String createServiceTable = "CREATE TABLE IF NOT EXISTS service_tbl ("
+                        + "s_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                        + "s_name TEXT UNIQUE NOT NULL, "
+                        + "s_description TEXT"
+                        + ");";
+                stmt.execute(createServiceTable);
+
+                // SQL to create the contract table (linking users to services)
+                String createContractTable = "CREATE TABLE IF NOT EXISTS contract_tbl ("
+                        + "c_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                        + "u_id INTEGER NOT NULL, " // Debtor ID
+                        + "s_id INTEGER NOT NULL, " // Service ID
+                        + "loan_amount INTEGER, "
+                        + "contract_start_date TEXT, "
+                        + "contract_end_date TEXT, "
+                        + "contract_status TEXT NOT NULL, " // e.g., 'Active', 'Completed', 'Defaulted'
+                        + "FOREIGN KEY (u_id) REFERENCES user_tbl(u_id) ON DELETE CASCADE, "
+                        + "FOREIGN KEY (s_id) REFERENCES service_tbl(s_id) ON DELETE RESTRICT"
+                        + ");";
+                stmt.execute(createContractTable);
+                
+                // Ensure a Super Admin exists for initial login
+                ensureSuperAdminExists(conn);
+
+                return true;
+            }
+        } catch (RuntimeException e) {
+             // Catch the RuntimeExceptions thrown by connectDB()
+             System.err.println("Database initialization failed: " + e.getMessage());
+        } catch (SQLException e) {
+             System.err.println("SQL Error during table creation/check: " + e.getMessage());
+        }
+        return false;
+    }
+    
+    // NEW: Helper method to ensure the Super Admin account is available
+    private void ensureSuperAdminExists(Connection conn) throws SQLException {
+        String checkSql = "SELECT COUNT(*) FROM user_tbl WHERE u_type = 'Super Admin'";
+        try (Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(checkSql)) {
+            
+            if (rs.next() && rs.getInt(1) == 0) {
+                // If no Super Admin exists, create a default one
+                String insertSql = "INSERT INTO user_tbl (u_name, u_contact, u_email, u_password, u_type, u_status) VALUES (?, ?, ?, ?, ?, ?)";
+                try (PreparedStatement pstmt = conn.prepareStatement(insertSql)) {
+                    pstmt.setString(1, "Master Admin");
+                    pstmt.setString(2, "000-000-0000");
+                    pstmt.setString(3, "super@admin.com");
+                    pstmt.setString(4, "admin123");
+                    pstmt.setString(5, "Super Admin");
+                    pstmt.setString(6, "Approved");
+                    pstmt.executeUpdate();
+                    System.out.println("Default Super Admin account created (Email: super@admin.com, Pass: admin123)");
+                }
+            }
+        }
+    }
+
 
     // --- 1. SPECIALIZED ADD METHOD TO RETURN GENERATED PRIMARY KEY (u_id) ---
     /**
@@ -45,11 +131,10 @@ public class config {
      */
     public int addRecordAndReturnKey(String sql, Object... params) {
         int generatedKey = -1;
+        // The try-with-resources block will close conn and pstmt even if an exception is thrown
         try (Connection conn = this.connectDB();
              PreparedStatement pstmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-
-            if (conn == null) return -1;
-
+            
             // Set parameters
             for (int i = 0; i < params.length; i++) {
                 pstmt.setObject(i + 1, params[i]);
@@ -71,6 +156,8 @@ public class config {
 
         } catch (SQLException e) {
             System.err.println("SQL Execution Error in addRecordAndReturnKey: " + e.getMessage());
+        } catch (RuntimeException e) {
+             System.err.println("Connection/Driver Error in addRecordAndReturnKey: " + e.getMessage());
         }
         return generatedKey;
     }
@@ -84,8 +171,6 @@ public class config {
     public void addRecord(String sql, Object... params) {
         try (Connection conn = this.connectDB();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
-
-            if (conn == null) return;
 
             // Set parameters
             for (int i = 0; i < params.length; i++) {
@@ -102,6 +187,8 @@ public class config {
 
         } catch (SQLException e) {
             System.err.println("SQL Execution Error in addRecord: " + e.getMessage());
+        } catch (RuntimeException e) {
+             System.err.println("Connection/Driver Error in addRecord: " + e.getMessage());
         }
     }
     
@@ -110,16 +197,17 @@ public class config {
      * Checks user credentials and returns user details on success.
      * @param email User's email.
      * @param password User's password.
-     * @return A Map containing "u_id" and "u_type" on success, or null on failure.
+     * @return A Map containing "u_id", "u_type", and "u_status" on success, or null on failure.
      */
     public Map<String, Object> checkLogin(String email, String password) {
-        String sql = "SELECT u_id, u_type FROM user_tbl WHERE u_email = ? AND u_password = ?";
+        // FIX: Added u_status to the SELECT clause
+        String sql = "SELECT u_id, u_type, u_status FROM user_tbl WHERE u_email = ? AND u_password = ?";
         Map<String, Object> userData = null;
 
         try (Connection conn = this.connectDB();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
              
-            if (conn == null) return null;
+            // Connection is guaranteed non-null here, otherwise it throws RuntimeException which is caught below
 
             pstmt.setString(1, email);
             pstmt.setString(2, password);
@@ -129,10 +217,14 @@ public class config {
                     userData = new HashMap<>();
                     userData.put("u_id", rs.getInt("u_id"));
                     userData.put("u_type", rs.getString("u_type"));
+                    // FIX: Retrieve u_status as well
+                    userData.put("u_status", rs.getString("u_status")); 
                 }
             }
         } catch (SQLException e) {
             System.err.println("SQL Execution Error in checkLogin: " + e.getMessage());
+        } catch (RuntimeException e) {
+             System.err.println("Connection/Driver Error in checkLogin: " + e.getMessage());
         }
         return userData;
     }
@@ -149,7 +241,7 @@ public class config {
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
 
-            if (conn == null) return;
+            // Connection is guaranteed non-null here
 
             // Header printing
             for (String header : headers) {
@@ -176,6 +268,8 @@ public class config {
 
         } catch (SQLException e) {
             System.err.println("SQL Execution Error in viewRecords: " + e.getMessage());
+        } catch (RuntimeException e) {
+             System.err.println("Connection/Driver Error in viewRecords: " + e.getMessage());
         }
     }
     
@@ -191,7 +285,7 @@ public class config {
         try (Connection conn = this.connectDB();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
 
-            if (conn == null) return records;
+            // Connection is guaranteed non-null here
 
             // Set parameters
             for (int i = 0; i < params.length; i++) {
@@ -213,6 +307,8 @@ public class config {
             }
         } catch (SQLException e) {
             System.err.println("SQL Execution Error in fetchRecords: " + e.getMessage());
+        } catch (RuntimeException e) {
+             System.err.println("Connection/Driver Error in fetchRecords: " + e.getMessage());
         }
         return records;
     }
@@ -229,7 +325,7 @@ public class config {
         try (Connection conn = this.connectDB();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
 
-            if (conn == null) return 0;
+            // Connection is guaranteed non-null here
 
             // Set parameters
             for (int i = 0; i < params.length; i++) {
@@ -240,6 +336,8 @@ public class config {
 
         } catch (SQLException e) {
             System.err.println("SQL Execution Error in updateRecord: " + e.getMessage());
+        } catch (RuntimeException e) {
+             System.err.println("Connection/Driver Error in updateRecord: " + e.getMessage());
         }
         return affectedRows;
     }
@@ -256,7 +354,7 @@ public class config {
         try (Connection conn = this.connectDB();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
 
-            if (conn == null) return 0;
+            // Connection is guaranteed non-null here
 
             pstmt.setInt(1, id);
             affectedRows = pstmt.executeUpdate();
@@ -269,6 +367,8 @@ public class config {
 
         } catch (SQLException e) {
             System.err.println("SQL Execution Error in deleteRecord: " + e.getMessage());
+        } catch (RuntimeException e) {
+             System.err.println("Connection/Driver Error in deleteRecord: " + e.getMessage());
         }
         return affectedRows;
     }
@@ -284,7 +384,7 @@ public class config {
         try (Connection conn = this.connectDB();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
 
-            if (conn == null) return true; // Fail safe if connection is null
+            // Connection is guaranteed non-null here
 
             pstmt.setString(1, email);
 
@@ -295,6 +395,8 @@ public class config {
             }
         } catch (SQLException e) {
             System.err.println("SQL Execution Error in emailExists: " + e.getMessage());
+        } catch (RuntimeException e) {
+             System.err.println("Connection/Driver Error in emailExists: " + e.getMessage());
         }
         return false;
     }
